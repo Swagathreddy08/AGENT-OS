@@ -4,27 +4,60 @@ AgentOS is a workflow automation platform in active development. It combines a g
 
 ## Quick start
 
-```bash
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 docker compose up --build
 ```
 
-- Frontend: http://localhost:3000
-- API: http://localhost:8000
-- API docs: http://localhost:8000/docs
+- Frontend: http://localhost
+- API: http://localhost/api/v1
+- API docs: http://localhost/docs
 
-Set strong `JWT_SECRET`, `GITHUB_WEBHOOK_SECRET`, and `ENCRYPTION_KEY` values in `.env` before exposing the services. Generate a Fernet-compatible encryption key with:
+On macOS/Linux, use `cp .env.example .env` to copy the environment file.
+
+## Production deployment
+
+This repository deploys as a Docker Compose stack. The Nginx container is the
+only public-facing service; PostgreSQL, Redis, the API, and the frontend stay on
+the internal Compose network. Keep the Nginx port behind a TLS-enabled reverse
+proxy or load balancer, and restrict its inbound access to that proxy.
+
+1. Copy `.env.example` to `.env` and set `ENVIRONMENT=production`,
+   `DOCS_ENABLED=false`, `CORS_ORIGINS` to the exact HTTPS origin(s) that serve
+   the frontend, and a strong, unique `POSTGRES_PASSWORD`.
+2. Set `DATABASE_URL` to use the same database credentials as
+   `POSTGRES_USER`/`POSTGRES_PASSWORD`. Set `JWT_SECRET` to at least 32 random
+   characters, `GITHUB_WEBHOOK_SECRET` to a unique random secret, and
+   `ENCRYPTION_KEY` to a Fernet key. Do not reuse the example placeholders.
+   Generate strong JWT/webhook secrets and an encryption key with:
 
 ```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-For production, set `ENVIRONMENT=production`, disable API documentation with
-`DOCS_ENABLED=false`, use unique database and JWT secrets, and put the
-application behind an HTTPS reverse proxy. PostgreSQL and Redis are kept on
-the Compose-internal network; Nginx is the only service published by Compose
-and listens on port 80. Configure TLS and restrict access at the external
-proxy or load balancer.
+Run the random-secret command separately for `JWT_SECRET` and
+`GITHUB_WEBHOOK_SECRET`; use a separate strong password for PostgreSQL.
+3. Optionally set `HTTP_PORT` to change the host port published by Compose
+   (default `80`), and configure your TLS proxy to forward to that port.
+4. Build and start the services:
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+Check readiness through the public proxy with
+`https://your-domain/health/ready`; it returns success only when PostgreSQL and
+Redis are reachable. View service logs with `docker compose logs -f`.
+PostgreSQL and Redis data use named Docker volumes. Back them up regularly,
+and keep the encryption key backed up with PostgreSQL data: stored integration
+credentials cannot be decrypted without the original key.
+
+To update an installation, pull the latest source and run
+`docker compose up --build -d`. Back up PostgreSQL before applying updates that
+may include schema migrations. Do not expose the database, Redis, API, or
+frontend ports directly to the internet.
 
 The API applies bearer authentication to workflow, execution, approval, and
 integration operations. New users receive a private organization. GitHub
