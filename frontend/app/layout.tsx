@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AgentOS",
-  description: "AI workflow automation",
+  description: "Bring your tools together and let everyday tasks run themselves.",
 };
 
 export default function RootLayout({
