@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     postgres_password: str = ""
     database_url: str = "postgresql+asyncpg://agentos:agentos@localhost:5432/agentos"
     redis_url: str = "redis://localhost:6379/0"
+    caddy_site: str = ":80"
     jwt_secret: str = "development-secret-change-me"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 30
@@ -68,7 +69,7 @@ class Settings(BaseSettings):
             except (ArgumentError, ValueError, TypeError) as exc:
                 raise ValueError("DATABASE_URL must be a valid PostgreSQL URL in production") from exc
             if (
-                database_url.get_backend_name() != "postgresql"
+                database_url.drivername != "postgresql+asyncpg"
                 or not database_url.host
                 or database_url.host.lower() in {"localhost", "127.0.0.1", "::1"}
                 or database_url.username != self.postgres_user
@@ -82,6 +83,35 @@ class Settings(BaseSettings):
                     "DATABASE_URL must match POSTGRES_DB, POSTGRES_USER, and POSTGRES_PASSWORD, "
                     "and use a remote PostgreSQL host with a strong password in production"
                 )
+
+            try:
+                redis_url = make_url(self.redis_url)
+            except (ArgumentError, ValueError, TypeError) as exc:
+                raise ValueError("REDIS_URL must be a valid Redis URL in production") from exc
+            if (
+                redis_url.get_backend_name() != "redis"
+                or not redis_url.host
+                or redis_url.host.lower() in {"localhost", "127.0.0.1", "::1"}
+            ):
+                raise ValueError("REDIS_URL must point to a remote Redis service in production")
+
+            try:
+                caddy_site = urlsplit(f"//{self.caddy_site}")
+                valid_caddy_site = (
+                    bool(caddy_site.hostname)
+                    and "." in caddy_site.hostname
+                    and caddy_site.port is None
+                    and not caddy_site.username
+                    and not caddy_site.password
+                    and not caddy_site.path
+                    and not caddy_site.query
+                    and not caddy_site.fragment
+                    and "*" not in self.caddy_site
+                )
+            except ValueError:
+                valid_caddy_site = False
+            if not valid_caddy_site:
+                raise ValueError("CADDY_SITE must be set to your public domain in production")
         return self
 
     def cors_origin_list(self) -> list[str]:

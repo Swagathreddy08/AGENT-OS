@@ -19,6 +19,8 @@ def production_settings(**overrides):
         "postgres_user": "agentos",
         "postgres_password": "long-unique-database-password-123",
         "database_url": "postgresql+asyncpg://agentos:long-unique-database-password-123@db.example.com:5432/agentos",
+        "redis_url": "redis://redis.example.com:6379/0",
+        "caddy_site": "agentos.example.com",
         "jwt_secret": "jwt-secret-" + "a" * 40,
         "github_webhook_secret": "webhook-secret-" + "b" * 40,
         "encryption_key": Fernet.generate_key().decode(),
@@ -46,9 +48,15 @@ def test_production_settings_accept_secure_configuration():
             "DATABASE_URL",
         ),
         (
+            {"database_url": "postgresql://agentos:long-unique-database-password-123@db.example.com:5432/agentos"},
+            "DATABASE_URL",
+        ),
+        (
             {"postgres_password": "a-different-strong-database-password"},
             "DATABASE_URL",
         ),
+        ({"redis_url": "redis://localhost:6379/0"}, "REDIS_URL"),
+        ({"caddy_site": ":80"}, "CADDY_SITE"),
         ({"cors_origins": "https://user@example.com"}, "CORS_ORIGINS"),
     ],
 )
