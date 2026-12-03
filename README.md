@@ -1,72 +1,66 @@
 # AgentOS
 
-AgentOS is a workflow automation platform in active development. It combines a graph editor, a validated execution engine, PostgreSQL-backed execution records, and Celery workers.
+Build workflows that connect your tools and take care of repeatable tasks.
+Design a workflow on the canvas, connect services such as GitHub, and follow
+each run as it happens.
 
-## Quick start
+## Try it locally
 
 ```powershell
 Copy-Item .env.example .env
 docker compose up --build
 ```
 
-- Frontend: http://localhost
+- Open the app: http://localhost
 - API: http://localhost/api/v1
 - API docs: http://localhost/docs
 
-On macOS/Linux, use `cp .env.example .env` to copy the environment file.
+On macOS or Linux, replace `Copy-Item` with `cp .env.example .env`.
+The example settings are for local development only. Do not expose this setup
+to the internet.
 
-## Production deployment
+## Put it online
 
-This repository deploys as a Docker Compose stack. The Nginx container is the
-only public-facing service; PostgreSQL, Redis, the API, and the frontend stay on
-the internal Compose network. Keep the Nginx port behind a TLS-enabled reverse
-proxy or load balancer, and restrict its inbound access to that proxy.
+The Compose stack includes Caddy, which serves the app over HTTPS and renews
+certificates automatically. You need a domain name pointing to your server, and
+ports 80 and 443 open in its firewall. PostgreSQL, Redis, the API, and the
+frontend stay private inside Docker.
 
-1. Copy `.env.example` to `.env` and set `ENVIRONMENT=production`,
-   `DOCS_ENABLED=false`, `CORS_ORIGINS` to the exact HTTPS origin(s) that serve
-   the frontend, and a strong, unique `POSTGRES_PASSWORD`.
-2. Set `DATABASE_URL` to use the same database credentials as
-   `POSTGRES_USER`/`POSTGRES_PASSWORD`. Set `JWT_SECRET` to at least 32 random
-   characters, `GITHUB_WEBHOOK_SECRET` to a unique random secret, and
-   `ENCRYPTION_KEY` to a Fernet key. Do not reuse the example placeholders.
-   Generate strong JWT/webhook secrets and an encryption key with:
+1. Copy `.env.example` to `.env`.
+2. Set `ENVIRONMENT=production`, `DOCS_ENABLED=false`, and `CADDY_SITE` to your
+   domain (for example, `agentos.example.com`). Set `CORS_ORIGINS` to
+   `https://` followed by that same domain.
+3. Replace the sample database password in both `POSTGRES_PASSWORD` and
+   `DATABASE_URL`. Use a unique password of at least 24 characters. If it
+   contains URL-reserved characters, percent-encode them in `DATABASE_URL`.
+4. Create new values for `JWT_SECRET`, `GITHUB_WEBHOOK_SECRET`, and
+   `ENCRYPTION_KEY`. Run the first command twice to get separate secrets:
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Run the random-secret command separately for `JWT_SECRET` and
-`GITHUB_WEBHOOK_SECRET`; use a separate strong password for PostgreSQL.
-3. Optionally set `HTTP_PORT` to change the host port published by Compose
-   (default `80`), and configure your TLS proxy to forward to that port.
-4. Build and start the services:
+5. Start the stack:
 
 ```bash
 docker compose up --build -d
 docker compose ps
 ```
 
-Check readiness through the public proxy with
-`https://your-domain/health/ready`; it returns success only when PostgreSQL and
-Redis are reachable. View service logs with `docker compose logs -f`.
-PostgreSQL and Redis data use named Docker volumes. Back them up regularly,
-and keep the encryption key backed up with PostgreSQL data: stored integration
-credentials cannot be decrypted without the original key.
+When the services are healthy, visit `https://your-domain`. Check
+`https://your-domain/health/ready` if you want to confirm the API can reach
+PostgreSQL and Redis. To troubleshoot startup, run `docker compose logs -f`.
 
-To update an installation, pull the latest source and run
-`docker compose up --build -d`. Back up PostgreSQL before applying updates that
-may include schema migrations. Do not expose the database, Redis, API, or
-frontend ports directly to the internet.
+Docker keeps database, queue, and certificate data in named volumes. Back up
+PostgreSQL regularly, and store a secure copy of `ENCRYPTION_KEY` alongside
+your backups; without it, saved integration credentials cannot be recovered.
+Before updating, take a database backup, then run `docker compose up --build -d`.
+Never publish the database, Redis, API, or frontend ports directly to the
+internet.
 
-The API applies bearer authentication to workflow, execution, approval, and
-integration operations. New users receive a private organization. GitHub
-credentials are encrypted before storage; webhook requests are rejected
-unless signature verification is configured. The API readiness endpoint
-checks both PostgreSQL and Redis. Celery Beat periodically requeues executions
-that remained queued for more than a minute, covering API/worker interruptions
-around task publication; execution claiming is guarded by a database status
-transition so duplicate deliveries do not start the same execution twice.
+Production startup checks reject sample secrets, weak database passwords,
+HTTP/wildcard CORS origins, invalid encryption keys, and enabled API docs.
 
 ## Workflow nodes and operational limits
 

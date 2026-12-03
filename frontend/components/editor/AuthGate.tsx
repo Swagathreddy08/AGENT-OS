@@ -90,7 +90,9 @@ export default function AuthGate() {
           {isRegistering ? "Create your workspace" : "Welcome back"}
         </h1>
         <p className="mt-1 mb-6 text-sm text-slate-400">
-          {isRegistering ? "Start building AI workflows." : "Sign in to your workspace."}
+          {isRegistering
+            ? "Bring your tools together and let everyday tasks run themselves."
+            : "Your workflows are ready when you are."}
         </p>
 
         <label className="mb-4 block text-sm">
@@ -116,6 +118,11 @@ export default function AuthGate() {
             onChange={(event) => setPassword(event.target.value)}
             className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2"
           />
+          {isRegistering && (
+            <span className="mt-1 block text-xs text-slate-500">
+              Use at least 8 characters.
+            </span>
+          )}
         </label>
 
         {error && (

@@ -1,13 +1,52 @@
 import hashlib
 import hmac
 
+import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.main import app
 from app.workers.celery_app import celery_app
 from app.workers.tasks.workflow_tasks import requeue_stuck_executions, run_scheduled_workflows
+
+
+def production_settings(**overrides):
+    values = {
+        "environment": "production",
+        "database_url": "postgresql+asyncpg://agentos:long-unique-database-password-123@db.example.com:5432/agentos",
+        "jwt_secret": "jwt-secret-" + "a" * 40,
+        "github_webhook_secret": "webhook-secret-" + "b" * 40,
+        "encryption_key": Fernet.generate_key().decode(),
+        "cors_origins": "https://agentos.example.com",
+        "docs_enabled": False,
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)
+
+
+def test_production_settings_accept_secure_configuration():
+    assert production_settings().environment == "production"
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"jwt_secret": "replace-with-a-strong-secret-long-enough"}, "JWT_SECRET"),
+        ({"github_webhook_secret": "short"}, "GITHUB_WEBHOOK_SECRET"),
+        ({"encryption_key": "not-a-fernet-key"}, "ENCRYPTION_KEY"),
+        ({"docs_enabled": True}, "DOCS_ENABLED"),
+        ({"cors_origins": "http://agentos.example.com"}, "CORS_ORIGINS"),
+        (
+            {"database_url": "postgresql+asyncpg://agentos:agentos@localhost:5432/agentos"},
+            "DATABASE_URL",
+        ),
+    ],
+)
+def test_production_settings_reject_unsafe_configuration(override, message):
+    with pytest.raises(ValueError, match=message):
+        production_settings(**override)
 
 
 def test_health_and_readiness_endpoints():

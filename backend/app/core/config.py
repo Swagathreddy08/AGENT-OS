@@ -1,5 +1,9 @@
+from urllib.parse import urlsplit
+
+from cryptography.fernet import Fernet, InvalidToken
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -24,12 +28,45 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
         if self.environment.lower() in {"production", "prod"}:
-            if self.jwt_secret == "development-secret-change-me" or len(self.jwt_secret) < 32:
+            if (
+                len(self.jwt_secret) < 32
+                or self.jwt_secret == "development-secret-change-me"
+                or self.jwt_secret.lower().startswith("replace-")
+            ):
                 raise ValueError("JWT_SECRET must contain at least 32 characters in production")
-            if not self.github_webhook_secret:
-                raise ValueError("GITHUB_WEBHOOK_SECRET must be configured in production")
-            if not self.encryption_key:
-                raise ValueError("ENCRYPTION_KEY must be configured in production")
+            if len(self.github_webhook_secret) < 32 or self.github_webhook_secret.lower().startswith("replace-"):
+                raise ValueError("GITHUB_WEBHOOK_SECRET must contain at least 32 characters in production")
+            try:
+                Fernet(self.encryption_key.encode())
+            except (ValueError, TypeError) as exc:
+                raise ValueError("ENCRYPTION_KEY must be a valid Fernet key in production") from exc
+
+            if self.docs_enabled:
+                raise ValueError("DOCS_ENABLED must be false in production")
+
+            origins = self.cors_origin_list()
+            if not origins or any(
+                urlsplit(origin).scheme != "https"
+                or not urlsplit(origin).netloc
+                or urlsplit(origin).path
+                or "*" in origin
+                for origin in origins
+            ):
+                raise ValueError("CORS_ORIGINS must contain only exact HTTPS origins in production")
+
+            try:
+                database_url = make_url(self.database_url)
+            except Exception as exc:
+                raise ValueError("DATABASE_URL must be a valid PostgreSQL URL in production") from exc
+            if (
+                database_url.get_backend_name() != "postgresql"
+                or not database_url.host
+                or database_url.host.lower() in {"localhost", "127.0.0.1", "::1"}
+                or not database_url.password
+                or len(database_url.password) < 24
+                or database_url.password.lower().startswith("replace-")
+            ):
+                raise ValueError("DATABASE_URL must use a remote PostgreSQL host and a strong password in production")
         return self
 
     def cors_origin_list(self) -> list[str]:
