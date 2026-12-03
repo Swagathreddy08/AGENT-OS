@@ -30,9 +30,11 @@ frontend stay private inside Docker.
 2. Set `ENVIRONMENT=production`, `DOCS_ENABLED=false`, and `CADDY_SITE` to your
    domain (for example, `agentos.example.com`). Set `CORS_ORIGINS` to
    `https://` followed by that same domain.
-3. Replace the sample database password in both `POSTGRES_PASSWORD` and
-   `DATABASE_URL`. Use a unique password of at least 24 characters. If it
-   contains URL-reserved characters, percent-encode them in `DATABASE_URL`.
+3. Keep `POSTGRES_DB` and `POSTGRES_USER` consistent with the values in
+   `DATABASE_URL`. Replace the sample database password in both
+   `POSTGRES_PASSWORD` and `DATABASE_URL` with the same unique password of at
+   least 24 characters. If it contains URL-reserved characters, percent-encode
+   them in `DATABASE_URL`.
 4. Create new values for `JWT_SECRET`, `GITHUB_WEBHOOK_SECRET`, and
    `ENCRYPTION_KEY`. Run the first command twice to get separate secrets:
 
@@ -55,6 +57,12 @@ PostgreSQL and Redis. To troubleshoot startup, run `docker compose logs -f`.
 Docker keeps database, queue, and certificate data in named volumes. Back up
 PostgreSQL regularly, and store a secure copy of `ENCRYPTION_KEY` alongside
 your backups; without it, saved integration credentials cannot be recovered.
+For example, create a database backup from PowerShell with:
+
+```powershell
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > agentos-backup.sql
+```
+
 Before updating, take a database backup, then run `docker compose up --build -d`.
 Never publish the database, Redis, API, or frontend ports directly to the
 internet.

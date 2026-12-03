@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.engine import make_url
 
 
@@ -11,6 +12,9 @@ class Settings(BaseSettings):
 
     app_name: str = "AgentOS"
     environment: str = "development"
+    postgres_db: str = "agentos"
+    postgres_user: str = "agentos"
+    postgres_password: str = ""
     database_url: str = "postgresql+asyncpg://agentos:agentos@localhost:5432/agentos"
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret: str = "development-secret-change-me"
@@ -45,28 +49,39 @@ class Settings(BaseSettings):
                 raise ValueError("DOCS_ENABLED must be false in production")
 
             origins = self.cors_origin_list()
+            parsed_origins = [urlsplit(origin) for origin in origins]
             if not origins or any(
-                urlsplit(origin).scheme != "https"
-                or not urlsplit(origin).netloc
-                or urlsplit(origin).path
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username
+                or parsed.password
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
                 or "*" in origin
-                for origin in origins
+                for origin, parsed in zip(origins, parsed_origins)
             ):
                 raise ValueError("CORS_ORIGINS must contain only exact HTTPS origins in production")
 
             try:
                 database_url = make_url(self.database_url)
-            except Exception as exc:
+            except (ArgumentError, ValueError, TypeError) as exc:
                 raise ValueError("DATABASE_URL must be a valid PostgreSQL URL in production") from exc
             if (
                 database_url.get_backend_name() != "postgresql"
                 or not database_url.host
                 or database_url.host.lower() in {"localhost", "127.0.0.1", "::1"}
-                or not database_url.password
-                or len(database_url.password) < 24
-                or database_url.password.lower().startswith("replace-")
+                or database_url.username != self.postgres_user
+                or database_url.database != self.postgres_db
+                or database_url.password != self.postgres_password
+                or not self.postgres_password
+                or len(self.postgres_password) < 24
+                or self.postgres_password.lower().startswith("replace-")
             ):
-                raise ValueError("DATABASE_URL must use a remote PostgreSQL host and a strong password in production")
+                raise ValueError(
+                    "DATABASE_URL must match POSTGRES_DB, POSTGRES_USER, and POSTGRES_PASSWORD, "
+                    "and use a remote PostgreSQL host with a strong password in production"
+                )
         return self
 
     def cors_origin_list(self) -> list[str]:

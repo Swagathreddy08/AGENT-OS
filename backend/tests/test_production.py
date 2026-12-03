@@ -15,6 +15,9 @@ from app.workers.tasks.workflow_tasks import requeue_stuck_executions, run_sched
 def production_settings(**overrides):
     values = {
         "environment": "production",
+        "postgres_db": "agentos",
+        "postgres_user": "agentos",
+        "postgres_password": "long-unique-database-password-123",
         "database_url": "postgresql+asyncpg://agentos:long-unique-database-password-123@db.example.com:5432/agentos",
         "jwt_secret": "jwt-secret-" + "a" * 40,
         "github_webhook_secret": "webhook-secret-" + "b" * 40,
@@ -42,6 +45,11 @@ def test_production_settings_accept_secure_configuration():
             {"database_url": "postgresql+asyncpg://agentos:agentos@localhost:5432/agentos"},
             "DATABASE_URL",
         ),
+        (
+            {"postgres_password": "a-different-strong-database-password"},
+            "DATABASE_URL",
+        ),
+        ({"cors_origins": "https://user@example.com"}, "CORS_ORIGINS"),
     ],
 )
 def test_production_settings_reject_unsafe_configuration(override, message):
